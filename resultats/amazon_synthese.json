@@ -1,0 +1,59 @@
+{
+  "nettoyage": {
+    "lignes_brutes": 43739,
+    "supprimees_gps_invalide": 3693,
+    "supprimees_meteo_trafic_manquant": 49,
+    "lignes_utilisees": 39997
+  },
+  "periode_test": [
+    "2022-03-24",
+    "2022-04-06"
+  ],
+  "n_test": 13326,
+  "resultats": {
+    "Moyenne globale": {
+      "mae_min": 41.4396613302477,
+      "r2": -0.0003150259417101786,
+      "pct_moins_20min": 31.16464055230377
+    },
+    "Méthode classique (distance)": {
+      "mae_min": 39.99861849314328,
+      "r2": 0.07573626377662612,
+      "pct_moins_20min": 30.414227825303918
+    },
+    "IA (gradient boosting)": {
+      "mae_min": 17.25231157246408,
+      "r2": 0.8193350181153144,
+      "pct_moins_20min": 64.99324628545699
+    }
+  },
+  "reduction_erreur_ia_vs_classique_pct": 56.86773138071872,
+  "importance_min": {
+    "Catégorie": 10.6,
+    "Météo": 9.46,
+    "Trafic": 9.09,
+    "Distance": 7.77,
+    "Note du livreur": 6.85,
+    "Âge du livreur": 6.51,
+    "Véhicule": 1.63,
+    "Zone": 0.43,
+    "Heure de commande": 0.08,
+    "Attente avant enlèvement": 0.0,
+    "Jour de la semaine": -0.0
+  },
+  "duree_moyenne_par_trafic": {
+    "Low": 101.5,
+    "Medium": 127.0,
+    "High": 129.5,
+    "Jam": 148.0
+  },
+  "duree_moyenne_par_meteo": {
+    "Sunny": 103.9,
+    "Sandstorms": 123.3,
+    "Stormy": 123.4,
+    "Windy": 124.0,
+    "Fog": 136.9,
+    "Cloudy": 138.3
+  },
+  "facteur_bouchons_vs_fluide": 1.458406995648568
+}

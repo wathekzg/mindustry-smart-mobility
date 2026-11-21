@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
+data/
+resultats/solomon_log.txt
+resultats/simulation_log.txt

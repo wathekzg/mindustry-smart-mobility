@@ -455,7 +455,8 @@ def plan_ai(geo, dem_fc, travel_ai, time_limit, iters=3):
 # ---------------------------------------------------------------------------
 # 6. EXÉCUTION D'UNE JOURNÉE (avec la demande et le trafic RÉELS)
 # ---------------------------------------------------------------------------
-def execute(geo, routes, dem_plan, dem_real, travel):
+def execute(geo, routes, dem_plan, dem_real, travel, trace=None):
+    """trace : si c'est une liste, on y ajoute les événements de chaque fourgon (animation)."""
     n1 = N_CLIENTS + 1
     km = fuel = drive_min = late_min = work_h = 0.0
     trips = late = stockouts = 0
@@ -466,15 +467,21 @@ def execute(geo, routes, dem_plan, dem_real, travel):
         tt = travel(a, b, t)
         d = geo["dist"][a, b]
         v = d / tt * 60 if tt > 0 else FREE_SPEED
+        if trace is not None:
+            ev.append(["d", int(a), int(b), round(t, 1), round(t + tt, 1), round(d, 2)])
         return t + tt, d, d * fuel_per_km(stock, v), tt
 
     for route in routes:
+        ev = []
+        if trace is not None:
+            trace.append(ev)
         t, cur, stock = float(START), 0, 0.0
         for k, seg in enumerate(split_trips(route)):
             if k > 0:  # rechargement PLANIFIÉ
                 t, d, f, tt = drive(cur, 0, t, stock)
                 km += d; fuel += f; drive_min += tt
                 t += RELOAD_TIME
+                ev.append(["r", round(t - RELOAD_TIME, 1), round(t, 1), 0])
                 cur = 0
                 reload_dep.append(t)
             trips += 1
@@ -484,6 +491,7 @@ def execute(geo, routes, dem_plan, dem_real, travel):
                     t, d, f, tt = drive(cur, 0, t, stock)
                     km += d; fuel += f; drive_min += tt
                     t += RELOAD_TIME
+                    ev.append(["r", round(t - RELOAD_TIME, 1), round(t, 1), 1])
                     stock = Q
                     cur = 0
                     trips += 1
@@ -495,6 +503,8 @@ def execute(geo, routes, dem_plan, dem_real, travel):
                 if t > geo["tw"][j - 1, 1] + 0.5:
                     late += 1
                     late_min += t - geo["tw"][j - 1, 1]
+                ev.append(["s", int(j), round(t, 1), round(t + service_time(dem_real[j]), 1),
+                           int(t > geo["tw"][j - 1, 1] + 0.5)])
                 t += service_time(dem_real[j])
                 stock -= dem_real[j]
                 dep[j] = t
@@ -657,7 +667,7 @@ def main():
     cal_idx = cal.set_index("date")
 
     print(f"3) Simulation de {len(dates)} jours de livraison (3 scénarios)...")
-    rows, plans_by_day, res_by_day = [], {}, {}
+    rows, plans_by_day, res_by_day, ctx_by_day = [], {}, {}, {}
     for d in dates:
         day = test[test["date"] == d].sort_values("client")
         real = np.r_[0, day["demand"].values]
@@ -685,6 +695,7 @@ def main():
         res = {s: execute(geo, plans[s], fc_used[s], real, travel_true) for s in SCEN}
         label = pd.Timestamp(d).strftime("%d/%m/%Y")
         plans_by_day[label], res_by_day[label] = plans, res
+        ctx_by_day[label] = (fc_used, real, travel_true)
         for s in SCEN:
             r = {k: v for k, v in res[s].items() if k not in ("dep", "arrivals", "reload_dep")}
             rows.append({"date": label, "scenario": s, "pluie": rain, **r})
@@ -701,6 +712,19 @@ def main():
     gain = piv["Sans IA"] - piv["Avec IA"]
     rep_day = (gain - gain.median()).abs().idxmin()
     plot_routes(geo, rep_day, plans_by_day[rep_day], res_by_day[rep_day], OUT / "carte_tournees.png")
+
+    # Trajets détaillés du jour représentatif -> animation de la présentation
+    fc_used, real, travel_true = ctx_by_day[rep_day]
+    anim = {"date": rep_day, "start": START, "depot": geo["pts"][0].round(3).tolist(),
+            "clients": [{"id": j, "xy": geo["pts"][j].round(3).tolist(), "type": int(geo["types"][j - 1]),
+                         "tw": geo["tw"][j - 1].tolist()} for j in range(1, N_CLIENTS + 1)],
+            "scenarios": {}}
+    for s in ("Sans IA", "Avec IA"):
+        tr = []
+        r = execute(geo, plans_by_day[rep_day][s], fc_used[s], real, travel_true, trace=tr)
+        anim["scenarios"][s] = {"vans": tr, "kpi": {k: round(float(r[k]), 1) for k in
+                                ("km", "fuel", "trips", "vehicles", "late", "cost", "stockouts")}}
+    json.dump(anim, open(OUT / "animation_journee.json", "w", encoding="utf-8"), ensure_ascii=False)
     plot_kpis(summary, OUT / "comparaison_kpi.png")
     dd = test[test["date"].isin(dates)].groupby("date")[["demand", "fc_naive", "fc_ia"]].sum()
     dd = dd.reset_index().rename(columns={"demand": "reel", "fc_naive": "naive", "fc_ia": "ia"})
